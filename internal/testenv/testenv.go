@@ -13,8 +13,8 @@
 // variables move the suite without editing Go source:
 //
 //	HRM_SQL_MCP_TEST_POLICY       policy file (default: testdata/local.yaml)
-//	HRM_SQL_MCP_TEST_ALIAS        primary, writable target (default: hrm_0209)
-//	HRM_SQL_MCP_TEST_ALIAS_OTHER  read-only target (default: hrm_0805)
+//	HRM_SQL_MCP_TEST_ALIAS        primary, writable target (default: hrm_1111)
+//	HRM_SQL_MCP_TEST_ALIAS_OTHER  read-only target (default: hrm_1111_ro)
 //
 // What keeps this from becoming the silent-substitution problem the package
 // exists to avoid is the checking, not the reporting:
@@ -69,13 +69,14 @@ const (
 
 // Defaults, kept in step with testdata/local.yaml.
 //
-// defaultAlias is the writable one because it maps to database `hrm`, the only
-// snapshot where the read-write login has a USER. The others have hrm_mcp_ro
-// only, so a write against them fails at login rather than on policy — which
-// is a much less useful thing for a test to prove.
+// Both point at database hrm_1111, the only snapshot left in the container and
+// one where hrm_mcp_rw has a USER. The policy marks hrm_1111_ro read-only, so
+// it still proves what AliasOther exists for: a write refused by policy, before
+// anything connects. Comparison tests see no difference between the two until
+// a second snapshot exists; point them at one with the environment variables.
 const (
-	defaultAlias      = "hrm_0209"
-	defaultAliasOther = "hrm_0805"
+	defaultAlias      = "hrm_1111"
+	defaultAliasOther = "hrm_1111_ro"
 )
 
 // Alias is the primary local development target: writable, used by most tests.
