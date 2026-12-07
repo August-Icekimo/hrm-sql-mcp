@@ -250,9 +250,15 @@ func (s *Service) deny(tool, alias string, cause error) {
 //
 // Cached because every audit record wants it and it costs a round trip, and
 // because it cannot change for the life of a pooled target.
-func (s *Service) login(ctx context.Context, db *sql.DB, alias string) string {
+//
+// The cache key is alias AND access mode, matching the registry's pool key.
+// Keying by alias alone let whichever mode ran first answer for both: after a
+// read-only query, writes were audited and shown to the approver as the
+// read-only login, although they ran on the read-write pool.
+func (s *Service) login(ctx context.Context, db *sql.DB, t *target.Target) string {
+	key := loginKey(t)
 	s.mu.Lock()
-	if name, ok := s.logins[alias]; ok {
+	if name, ok := s.logins[key]; ok {
 		s.mu.Unlock()
 		return name
 	}
@@ -266,9 +272,14 @@ func (s *Service) login(ctx context.Context, db *sql.DB, alias string) string {
 	}
 
 	s.mu.Lock()
-	s.logins[alias] = name
+	s.logins[key] = name
 	s.mu.Unlock()
 	return name
+}
+
+// loginKey is the login cache key; see login for why it includes the mode.
+func loginKey(t *target.Target) string {
+	return t.Alias() + "/" + t.Mode().String()
 }
 
 // Describe returns the envelope a response should carry: which server,
@@ -278,7 +289,7 @@ func (s *Service) login(ctx context.Context, db *sql.DB, alias string) string {
 // this costs nothing and cannot disagree with what was audited.
 func (s *Service) Describe(t *target.Target) map[string]string {
 	s.mu.Lock()
-	login := s.logins[t.Alias()]
+	login := s.logins[loginKey(t)]
 	s.mu.Unlock()
 	return t.Describe(login)
 }

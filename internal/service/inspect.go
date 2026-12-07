@@ -29,7 +29,7 @@ func (s *Service) Explain(ctx context.Context, alias, statement string, includeX
 	if plan != nil {
 		ev.Rows = len(plan.Operators)
 	}
-	if err := s.finish(ev, t, s.login(ctx, db, t.Alias()), perr); err != nil {
+	if err := s.finish(ev, t, s.login(ctx, db, t), perr); err != nil {
 		return nil, t, err
 	}
 	return plan, t, nil
@@ -47,7 +47,7 @@ func (s *Service) Deps(ctx context.Context, alias, name string, dir spdb.Directi
 
 	deps, derr := spdb.Deps(cctx, db, name, dir)
 	ev := audit.Event{Tool: tool, Statement: string(dir) + " " + name, Rows: len(deps)}
-	if err := s.finish(ev, t, s.login(ctx, db, t.Alias()), derr); err != nil {
+	if err := s.finish(ev, t, s.login(ctx, db, t), derr); err != nil {
 		return nil, t, err
 	}
 	return deps, t, nil

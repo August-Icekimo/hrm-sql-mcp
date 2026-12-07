@@ -68,7 +68,7 @@ func (s *Service) Execute(ctx context.Context, alias, statement string, opt Writ
 	if err != nil {
 		return nil, nil, err
 	}
-	login := s.login(ctx, db, t.Alias())
+	login := s.login(ctx, db, t)
 	label := tsql.Classify(statement)
 
 	id := opt.ApprovalID
@@ -120,7 +120,7 @@ func (s *Service) SPDeploy(ctx context.Context, alias, name, definition string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	login := s.login(ctx, db, t.Alias())
+	login := s.login(ctx, db, t)
 	label := tsql.Classify(definition)
 
 	id := opt.ApprovalID
