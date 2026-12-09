@@ -117,7 +117,7 @@ func (s *Service) Query(ctx context.Context, alias, statement string, opt QueryO
 			ev.Rows += len(set.Rows)
 		}
 	}
-	if err := s.finish(ev, t, s.login(ctx, db, t.Alias()), qerr); err != nil {
+	if err := s.finish(ev, t, s.login(ctx, db, t), qerr); err != nil {
 		return nil, t, err
 	}
 	return res, t, nil
@@ -134,7 +134,7 @@ func (s *Service) SPList(ctx context.Context, alias string) ([]spdb.Proc, *targe
 	defer cancel()
 
 	procs, lerr := spdb.List(cctx, db)
-	if err := s.finish(audit.Event{Tool: tool, Rows: len(procs)}, t, s.login(ctx, db, t.Alias()), lerr); err != nil {
+	if err := s.finish(audit.Event{Tool: tool, Rows: len(procs)}, t, s.login(ctx, db, t), lerr); err != nil {
 		return nil, t, err
 	}
 	return procs, t, nil
@@ -155,7 +155,7 @@ func (s *Service) SPGet(ctx context.Context, alias, name string) (spdb.Proc, *ta
 	if gerr == nil {
 		ev.Rows = 1
 	}
-	if err := s.finish(ev, t, s.login(ctx, db, t.Alias()), gerr); err != nil {
+	if err := s.finish(ev, t, s.login(ctx, db, t), gerr); err != nil {
 		return spdb.Proc{}, t, err
 	}
 	return proc, t, nil
@@ -210,7 +210,7 @@ func (s *Service) SPDiff(ctx context.Context, alias string, names []string, diff
 	spDir := s.ProjectPath(s.pol.Paths.SPDir)
 	scripts, failures, serr := spfile.ScanDir(spDir)
 	if serr != nil {
-		return nil, t, s.finish(audit.Event{Tool: tool}, t, s.login(ctx, db, t.Alias()),
+		return nil, t, s.finish(audit.Event{Tool: tool}, t, s.login(ctx, db, t),
 			fmt.Errorf("scan %s: %w", spDir, serr))
 	}
 
@@ -218,7 +218,7 @@ func (s *Service) SPDiff(ctx context.Context, alias string, names []string, diff
 	defer cancel()
 	procs, lerr := spdb.LoadAll(cctx, db)
 	if lerr != nil {
-		return nil, t, s.finish(audit.Event{Tool: tool}, t, s.login(ctx, db, t.Alias()), lerr)
+		return nil, t, s.finish(audit.Event{Tool: tool}, t, s.login(ctx, db, t), lerr)
 	}
 	dbOf, _ := spdb.Index(procs)
 
@@ -296,7 +296,7 @@ func (s *Service) SPDiff(ctx context.Context, alias string, names []string, diff
 		}
 	}
 
-	if err := s.finish(audit.Event{Tool: tool, Rows: len(out.Results)}, t, s.login(ctx, db, t.Alias()), nil); err != nil {
+	if err := s.finish(audit.Event{Tool: tool, Rows: len(out.Results)}, t, s.login(ctx, db, t), nil); err != nil {
 		return nil, t, err
 	}
 	return out, t, nil
@@ -309,7 +309,7 @@ func (s *Service) SPAudit(ctx context.Context, alias string) (*spaudit.Report, *
 	if err != nil {
 		return nil, nil, err
 	}
-	login := s.login(ctx, db, t.Alias())
+	login := s.login(ctx, db, t)
 
 	src, serr := s.scanLocalSources()
 	if serr != nil {

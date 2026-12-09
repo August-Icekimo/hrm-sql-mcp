@@ -1,11 +1,15 @@
-# 本機開發用政策（podman 容器 HRM_TEST_0205）
+# 本機開發用政策（podman 容器 HRM_TEST）
 #
 # 正式的政策檔住在被服務的專案裡（HRM 是 mcp/hrm-sql.yaml）。
 # 這一份留在 repo 內只作為開發與整合測試用的樣本。
 #
-# 三個目標是同一台伺服器上不同時間點的測試快照，彼此只差在時間點與測試對象，
-# 都不是正式環境的完整還原。宣告成多個目標是為了能互相比對——一個發現究竟是
-# 缺陷，還是「那份快照的時間比較早」，只有並排看才分得出來。
+# 2026-12-07：容器裡只剩 hrm_1111 一份快照（hrm_0209／hrm_0805／hrm_0709 都已 drop，
+#   HRM 的 mcp/hrm-sql.yaml 於 2026-11-13 就已移除它們）。整合測試需要「一個可寫、
+#   一個唯讀」的目標，所以把同一個資料庫宣告成兩個別名：
+#     hrm_1111     writable: true  ——寫入測試只做 rollback 的試跑與被拒絕的 commit
+#     hrm_1111_ro  writable: false ——驗證政策層拒絕寫入（拒絕發生在連線之前）
+#   兩個別名同庫，所以「快照之間互相比對」類的測試在這裡比不出差異；那類測試
+#   要等容器裡再有第二份快照時，以環境變數另外指定。
 #
 # ⚠ 這份清單會過期。快照是人手建立與 drop 的，這個檔案不會自己跟上。
 #   2026-08-07 盤點時發現原本宣告的 hrm_0424 與 hrm_0511 已經 drop 好幾個月，
@@ -24,48 +28,23 @@ server:
 profile: local
 
 targets:
-  - alias: hrm_0209
+  - alias: hrm_1111
     host: 127.0.0.1
     port: 1433
-    database: hrm
-    note: "2026-02-09 還原的測試快照"
-    # 三個目標共用同一個登入。沒有這個欄位就要把同一組帳密在憑證檔裡抄三遍，
-    # 而抄三遍的密碼是輪替時會漏掉兩份的密碼。
+    database: hrm_1111
+    note: "2026-11-12 建立（211 表 / 162 程序）；collation Chinese_Taiwan_Stroke_BIN 比照正式環境"
     credential_key: local_hrm
-    # 容器只綁本機，allow_cidrs 收得比實際更緊沒有壞處
     allow_cidrs: ["127.0.0.0/8"]
     encrypt: true
-    # 容器用自簽憑證。這給的是「有加密但不驗證伺服器身分」，
-    # 本機 loopback 可接受；連 UAT 時要重新評估。
     trust_server_certificate: true
     app_name: hrm-sql-mcp
-    # 唯一標 writable 的一份，而且是有理由的：讀寫登入 hrm_mcp_rw 的 USER 只建
-    # 在資料庫 hrm 裡。其他兩份只有 hrm_mcp_ro，對它們寫入會在登入階段以
-    # Msg 4060 失敗——那證明不了「政策擋下寫入」，只證明帳號進不去。
     writable: true
 
-  - alias: hrm_0805
+  - alias: hrm_1111_ro
     host: 127.0.0.1
     port: 1433
-    database: hrm_0805
-    note: "2026-08-06 以腳本建立（162 程序 / 211 表 / 47 view）；目前的主力快照"
-    credential_key: local_hrm
-    allow_cidrs: ["127.0.0.0/8"]
-    encrypt: true
-    trust_server_certificate: true
-    app_name: hrm-sql-mcp
-    # testenv.AliasOther 預設指這一份，靠的就是這個 false：
-    # TestDeployRefusesUnwritableTarget 要的是一個「政策拒絕寫入」的目標。
-    writable: false
-
-  - alias: hrm_0709
-    host: 127.0.0.1
-    port: 1433
-    database: hrm_0709
-    # 留著當對照組而不是 drop：它有幾支主力快照沒有的程序，少了它，那些程序
-    # 在盤點報告裡會變成 ghost，而那是快照缺漏不是缺陷。哪幾支見被服務專案的
-    # 政策檔，這裡不列——這個 repo 是公開的。
-    note: "2026-08-05 以腳本建立（140 程序）；對照組"
+    database: hrm_1111
+    note: "同 hrm_1111，政策標為唯讀，供「拒絕寫入」類測試使用"
     credential_key: local_hrm
     allow_cidrs: ["127.0.0.0/8"]
     encrypt: true

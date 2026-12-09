@@ -194,3 +194,52 @@ func TestDeployRefusesUnwritableTarget(t *testing.T) {
 		t.Errorf("refusal does not explain why:\n%s", got)
 	}
 }
+
+// TestLoginIsReportedPerAccessMode pins the login shown in every response,
+// in the audit log and on the approval prompt to the pool that actually ran.
+//
+// It used to be cached per alias only, so a read-only query followed by a
+// write on the same target reported the write as the read-only login — and
+// recorded it that way in the append-only audit log. The order matters: read
+// first, then write, then read again, so a cache shared across modes cannot
+// pass either way round.
+func TestLoginIsReportedPerAccessMode(t *testing.T) {
+	cs, _ := connectWrite(t)
+
+	type envelope struct {
+		Target struct {
+			Login string `json:"login"`
+			Mode  string `json:"mode"`
+		} `json:"target"`
+	}
+	loginOf := func(name string, args map[string]any) envelope {
+		t.Helper()
+		res := call(t, cs, name, args)
+		if res.IsError {
+			t.Fatalf("%s failed: %s", name, resultText(t, res))
+		}
+		var e envelope
+		decodeStructured(t, res, &e)
+		if e.Target.Login == "" || e.Target.Login == "unknown" {
+			t.Fatalf("%s reported no login: %+v", name, e)
+		}
+		return e
+	}
+
+	read1 := loginOf("mssql_query", map[string]any{"target": testenv.Alias, "sql": "SELECT SUSER_SNAME() AS who"})
+	write := loginOf("mssql_execute", map[string]any{
+		"target": testenv.Alias,
+		"sql":    "UPDATE ADVANCE_BONUS_GRANT SET remark = remark WHERE 1 = 0",
+	})
+	read2 := loginOf("mssql_query", map[string]any{"target": testenv.Alias, "sql": "SELECT 1 AS one"})
+
+	if read1.Target.Mode != "readonly" || write.Target.Mode != "readwrite" {
+		t.Fatalf("modes: query=%q execute=%q", read1.Target.Mode, write.Target.Mode)
+	}
+	if write.Target.Login == read1.Target.Login {
+		t.Errorf("write reported the read-only login %q", write.Target.Login)
+	}
+	if read2.Target.Login != read1.Target.Login {
+		t.Errorf("read after write reported %q, want %q", read2.Target.Login, read1.Target.Login)
+	}
+}
