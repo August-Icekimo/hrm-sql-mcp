@@ -214,6 +214,9 @@ func TestNormalizeIsRestrained(t *testing.T) {
 		// The server stores CREATE OR ALTER verbatim, so a file deployed that
 		// way must still compare equal to one deployed with a plain ALTER.
 		{"CREATE OR ALTER vs ALTER", "CREATE OR ALTER PROC sp_x\nAS\n    SELECT 1\n"},
+		// What SQL Server 2025 actually stores after CREATE OR ALTER / ALTER.
+		{"server pads CREATE", "CREATE   PROC sp_x\nAS\n    SELECT 1\n"},
+		{"server pads ALTER", "ALTER   PROC sp_x\nAS\n    SELECT 1\n"},
 	}
 	for _, c := range shouldMatch {
 		if !Equal(base, c.other) {
@@ -233,6 +236,30 @@ func TestNormalizeIsRestrained(t *testing.T) {
 		if Equal(base, c.other) {
 			t.Errorf("%s: must NOT compare equal — smoothing this over makes the tool a placebo", c.name)
 		}
+	}
+}
+
+// TestNormalizeFindsHeaderAfterComments covers the HRM layout: a comment block
+// first, then the header. Before this, the anchor at the start of the whole
+// text never reached the header, so every CREATE OR ALTER file read as
+// "differs" against the server (2026-12-09, sp_SRC0500/0600).
+func TestNormalizeFindsHeaderAfterComments(t *testing.T) {
+	file := "/*\n@ccc: year /* nested */ note\n*/\n-- ====\n\nCREATE OR ALTER procedure [dbo].[sp_x](@a int)\nas\nselect 1\n"
+	server := "/*\n@ccc: year /* nested */ note\n*/\n-- ====\n\nCREATE   procedure [dbo].[sp_x](@a int)\nas\nselect 1\n"
+	if !Equal(file, server) {
+		t.Fatalf("header after comments should fold:\n  a=%q\n  b=%q", Normalize(file), Normalize(server))
+	}
+	if Equal(file, strings.Replace(server, "-- ====", "-- ====!", 1)) {
+		t.Error("the comment block itself must still be compared")
+	}
+	// Only the opening header folds; a CREATE inside the body is real text.
+	body := "ALTER PROC sp_x\nAS\nEXEC('CREATE   PROC sp_y AS SELECT 1')\n"
+	if Equal(body, strings.Replace(body, "CREATE   PROC sp_y", "ALTER PROC sp_y", 1)) {
+		t.Error("a CREATE inside the body must not be normalised")
+	}
+	// Spacing elsewhere on the header line is still a real difference.
+	if Equal("CREATE PROC sp_x (@a int)\nAS\nSELECT 1\n", "CREATE PROC sp_x  (@a int)\nAS\nSELECT 1\n") {
+		t.Error("only the gap before PROC is folded")
 	}
 }
 
